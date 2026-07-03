@@ -255,9 +255,9 @@ public:
                 if (data.m_boundaries.size() != itemsSize)
                 {
                     LOGFN_WARN(m_logFn,
-                             "Mismatch between the number of events (%zu) and response items (%zu)",
-                             data.m_boundaries.size(),
-                             itemsSize);
+                               "Mismatch between the number of events (%zu) and response items (%zu)",
+                               data.m_boundaries.size(),
+                               itemsSize);
                     return;
                 }
 
@@ -340,29 +340,29 @@ public:
                     if (!causedByReason.empty() && !causedByType.empty())
                     {
                         LOGFN_WARN(m_logFn,
-                                 "Error indexing document (type %.*s - reason: '%.*s' - caused by: %.*s - '%.*s') - "
-                                 "Associated event: %.*s",
-                                 static_cast<int>(errorType.size()),
-                                 errorType.data(),
-                                 static_cast<int>(errorReason.size()),
-                                 errorReason.data(),
-                                 static_cast<int>(causedByType.size()),
-                                 causedByType.data(),
-                                 static_cast<int>(causedByReason.size()),
-                                 causedByReason.data(),
-                                 static_cast<int>(payload.size()),
-                                 payload.data());
+                                   "Error indexing document (type %.*s - reason: '%.*s' - caused by: %.*s - '%.*s') - "
+                                   "Associated event: %.*s",
+                                   static_cast<int>(errorType.size()),
+                                   errorType.data(),
+                                   static_cast<int>(errorReason.size()),
+                                   errorReason.data(),
+                                   static_cast<int>(causedByType.size()),
+                                   causedByType.data(),
+                                   static_cast<int>(causedByReason.size()),
+                                   causedByReason.data(),
+                                   static_cast<int>(payload.size()),
+                                   payload.data());
                     }
                     else
                     {
                         LOGFN_WARN(m_logFn,
-                                 "Error indexing document (type %.*s - reason: '%.*s') - Associated event: %.*s",
-                                 static_cast<int>(errorType.size()),
-                                 errorType.data(),
-                                 static_cast<int>(errorReason.size()),
-                                 errorReason.data(),
-                                 static_cast<int>(payload.size()),
-                                 payload.data());
+                                   "Error indexing document (type %.*s - reason: '%.*s') - Associated event: %.*s",
+                                   static_cast<int>(errorType.size()),
+                                   errorType.data(),
+                                   static_cast<int>(errorReason.size()),
+                                   errorReason.data(),
+                                   static_cast<int>(payload.size()),
+                                   payload.data());
                     }
 
                     ++itemIndex;
@@ -493,18 +493,19 @@ public:
         // Validate input parameters
         if (index.empty())
         {
-            LOGFN_ERROR(m_logFn, "Index name cannot be empty for document: %.*s", static_cast<int>(id.size()), id.data());
+            LOGFN_ERROR(
+                m_logFn, "Index name cannot be empty for document: %.*s", static_cast<int>(id.size()), id.data());
             throw IndexerConnectorException("Index name cannot be empty");
         }
 
         if (data.empty())
         {
             LOGFN_WARN(m_logFn,
-                     "Empty data provided for document %.*s in index %.*s",
-                     static_cast<int>(id.size()),
-                     id.data(),
-                     static_cast<int>(index.size()),
-                     index.data());
+                       "Empty data provided for document %.*s in index %.*s",
+                       static_cast<int>(id.size()),
+                       id.data(),
+                       static_cast<int>(index.size()),
+                       index.data());
         }
 
         std::string bulkData;
@@ -530,11 +531,11 @@ public:
             bulkData.append(version);
             bulkData.append(R"(","version_type":"external_gte)");
             LOGFN_DEBUG2(m_logFn,
-                       "Using external version %.*s for document %.*s",
-                       static_cast<int>(version.size()),
-                       version.data(),
-                       static_cast<int>(id.size()),
-                       id.data());
+                         "Using external version %.*s for document %.*s",
+                         static_cast<int>(version.size()),
+                         version.data(),
+                         static_cast<int>(id.size()),
+                         id.data());
         }
         else
         {
@@ -544,9 +545,9 @@ public:
                 appendEscapedId(bulkData, id);
             }
             LOGFN_DEBUG2(m_logFn,
-                       "No version specified for document %.*s, using default versioning",
-                       static_cast<int>(id.size()),
-                       id.data());
+                         "No version specified for document %.*s, using default versioning",
+                         static_cast<int>(id.size()),
+                         id.data());
         }
         bulkData.append(R"("}})");
         bulkData.append("\n");

@@ -17,7 +17,6 @@ namespace Log
 {
     std::function<void(const int, const char*, const char*, const int, const char*, const char*, va_list)>
         GLOBAL_LOG_FUNCTION;
-    int GLOBAL_LOG_LEVEL {0};
 } // namespace Log
 
 void InventorySync::start(
@@ -61,7 +60,7 @@ extern "C"
         }
         catch (const std::exception& e)
         {
-            LOG_ERROR(LogFn {WM_INVENTORY_SYNC_LOGTAG}, "Error starting inventory sync: %s", e.what());
+            LOGFN_ERROR(LogFn {WM_INVENTORY_SYNC_LOGTAG}, "Error starting inventory sync: %s", e.what());
         }
     }
 

@@ -18,7 +18,6 @@ namespace Log
 {
 std::function<void(const int, const char*, const char*, const int, const char*, const char*, va_list)>
     GLOBAL_LOG_FUNCTION;
-int GLOBAL_LOG_LEVEL {0};
 };
 
 namespace logging

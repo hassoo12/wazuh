@@ -21,7 +21,6 @@ namespace Log
 {
     std::function<void(const int, const char*, const char*, const int, const char*, const char*, va_list)>
         GLOBAL_LOG_FUNCTION;
-    int GLOBAL_LOG_LEVEL {0};
 };
 
 static void upgrade(Utils::RocksDBWrapper& keystoreDB, const std::string& columnFamily, const LogFn& logFn)
@@ -71,8 +70,8 @@ static void upgrade(Utils::RocksDBWrapper& keystoreDB, const std::string& column
             // If the upgrade fails, delete all keys and log the error.
             keystoreDB.deleteAll(columnFamily);
             LOGFN_WARN(logFn,
-                     "Keystore upgrade failed, re-run the tool again for all keys to save them. Error: %s",
-                     exception.what());
+                       "Keystore upgrade failed, re-run the tool again for all keys to save them. Error: %s",
+                       exception.what());
         }
     }
 

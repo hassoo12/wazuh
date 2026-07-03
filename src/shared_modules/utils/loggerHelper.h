@@ -71,7 +71,8 @@ namespace Log
 
     // Minimum level that LOGFN_* macros pass through. Default: LOGLEVEL_DEBUG (0) — all levels.
     // Set via setLogLevel() to short-circuit debug macros when debug is inactive.
-    extern int GLOBAL_LOG_LEVEL;
+    // Defined inline so every DSO gets its own copy without a separate .cpp definition.
+    inline int GLOBAL_LOG_LEVEL {LOGLEVEL_DEBUG};
 #pragma GCC visibility pop
 
     inline bool isLevelEnabled(int level) noexcept
@@ -272,84 +273,99 @@ namespace Log
      */
     struct LogFn
     {
-    std::string m_tag;
+        std::string m_tag;
 
-    LogFn() : m_tag(LOGGER_DEFAULT_TAG) {}
-    LogFn(std::string_view tag) : m_tag(tag) {}  // NOLINT(google-explicit-constructor)
-    LogFn(std::string tag) : m_tag(std::move(tag)) {}  // NOLINT(google-explicit-constructor)
-    LogFn(const char* tag) : m_tag(tag ? tag : LOGGER_DEFAULT_TAG) {}  // NOLINT(google-explicit-constructor)
-
-    /**
-     * Returns a new LogFn for @p component within the same process.
-     * Replaces the library part of the tag — does NOT accumulate a chain.
-     *   LogFn{"proc"}.compose("rocksdb")          → "proc(rocksdb)"
-     *   LogFn{"proc(keystore)"}.compose("rocksdb") → "proc(rocksdb)"
-     */
-    LogFn compose(std::string_view component) const
-    {
-        const auto open = m_tag.find('(');
-        const auto base = (open != std::string::npos) ? m_tag.substr(0, open) : m_tag;
-        if (base.empty())
-            return LogFn {std::string(component)};
-        return LogFn {base + "(" + std::string(component) + ")"};
-    }
-
-    const char* c_str() const { return m_tag.c_str(); }
-
-    void info(SourceFile src, const char* fmt, ...) const
-    {
-        if (GLOBAL_LOG_FUNCTION)
+        LogFn()
+            : m_tag(LOGGER_DEFAULT_TAG)
         {
-            std::va_list args;
-            va_start(args, fmt);
-            GLOBAL_LOG_FUNCTION(LOGLEVEL_INFO, m_tag.c_str(), src.file, src.line, src.func, fmt, args);
-            va_end(args);
         }
-    }
-
-    void warn(SourceFile src, const char* fmt, ...) const
-    {
-        if (GLOBAL_LOG_FUNCTION)
+        LogFn(std::string_view tag)
+            : m_tag(tag)
         {
-            std::va_list args;
-            va_start(args, fmt);
-            GLOBAL_LOG_FUNCTION(LOGLEVEL_WARNING, m_tag.c_str(), src.file, src.line, src.func, fmt, args);
-            va_end(args);
-        }
-    }
-
-    void debug1(SourceFile src, const char* fmt, ...) const
-    {
-        if (GLOBAL_LOG_FUNCTION)
+        } // NOLINT(google-explicit-constructor)
+        LogFn(std::string tag)
+            : m_tag(std::move(tag))
         {
-            std::va_list args;
-            va_start(args, fmt);
-            GLOBAL_LOG_FUNCTION(LOGLEVEL_DEBUG, m_tag.c_str(), src.file, src.line, src.func, fmt, args);
-            va_end(args);
-        }
-    }
-
-    void debug2(SourceFile src, const char* fmt, ...) const
-    {
-        if (GLOBAL_LOG_FUNCTION)
+        } // NOLINT(google-explicit-constructor)
+        LogFn(const char* tag)
+            : m_tag(tag ? tag : LOGGER_DEFAULT_TAG)
         {
-            std::va_list args;
-            va_start(args, fmt);
-            GLOBAL_LOG_FUNCTION(LOGLEVEL_DEBUG_VERBOSE, m_tag.c_str(), src.file, src.line, src.func, fmt, args);
-            va_end(args);
-        }
-    }
+        } // NOLINT(google-explicit-constructor)
 
-    void error(SourceFile src, const char* fmt, ...) const
-    {
-        if (GLOBAL_LOG_FUNCTION)
+        /**
+         * Returns a new LogFn for @p component within the same process.
+         * Replaces the library part of the tag — does NOT accumulate a chain.
+         *   LogFn{"proc"}.compose("rocksdb")          → "proc(rocksdb)"
+         *   LogFn{"proc(keystore)"}.compose("rocksdb") → "proc(rocksdb)"
+         */
+        LogFn compose(std::string_view component) const
         {
-            std::va_list args;
-            va_start(args, fmt);
-            GLOBAL_LOG_FUNCTION(LOGLEVEL_ERROR, m_tag.c_str(), src.file, src.line, src.func, fmt, args);
-            va_end(args);
+            const auto open = m_tag.find('(');
+            const auto base = (open != std::string::npos) ? m_tag.substr(0, open) : m_tag;
+            if (base.empty())
+                return LogFn {std::string(component)};
+            return LogFn {base + "(" + std::string(component) + ")"};
         }
-    }
+
+        const char* c_str() const
+        {
+            return m_tag.c_str();
+        }
+
+        void info(SourceFile src, const char* fmt, ...) const
+        {
+            if (GLOBAL_LOG_FUNCTION)
+            {
+                std::va_list args;
+                va_start(args, fmt);
+                GLOBAL_LOG_FUNCTION(LOGLEVEL_INFO, m_tag.c_str(), src.file, src.line, src.func, fmt, args);
+                va_end(args);
+            }
+        }
+
+        void warn(SourceFile src, const char* fmt, ...) const
+        {
+            if (GLOBAL_LOG_FUNCTION)
+            {
+                std::va_list args;
+                va_start(args, fmt);
+                GLOBAL_LOG_FUNCTION(LOGLEVEL_WARNING, m_tag.c_str(), src.file, src.line, src.func, fmt, args);
+                va_end(args);
+            }
+        }
+
+        void debug1(SourceFile src, const char* fmt, ...) const
+        {
+            if (GLOBAL_LOG_FUNCTION)
+            {
+                std::va_list args;
+                va_start(args, fmt);
+                GLOBAL_LOG_FUNCTION(LOGLEVEL_DEBUG, m_tag.c_str(), src.file, src.line, src.func, fmt, args);
+                va_end(args);
+            }
+        }
+
+        void debug2(SourceFile src, const char* fmt, ...) const
+        {
+            if (GLOBAL_LOG_FUNCTION)
+            {
+                std::va_list args;
+                va_start(args, fmt);
+                GLOBAL_LOG_FUNCTION(LOGLEVEL_DEBUG_VERBOSE, m_tag.c_str(), src.file, src.line, src.func, fmt, args);
+                va_end(args);
+            }
+        }
+
+        void error(SourceFile src, const char* fmt, ...) const
+        {
+            if (GLOBAL_LOG_FUNCTION)
+            {
+                std::va_list args;
+                va_start(args, fmt);
+                GLOBAL_LOG_FUNCTION(LOGLEVEL_ERROR, m_tag.c_str(), src.file, src.line, src.func, fmt, args);
+                va_end(args);
+            }
+        }
     }; // struct LogFn
 
     /**
@@ -370,7 +386,10 @@ namespace Log
      * Call this once per module thread before creating any shared-library objects.
      * Example: Log::setModuleLogFn(LogFn{WM_INVENTORY_SYNC_LOGTAG});
      */
-    inline void setModuleLogFn(LogFn fn) { currentModuleLogFn() = std::move(fn); }
+    inline void setModuleLogFn(LogFn fn)
+    {
+        currentModuleLogFn() = std::move(fn);
+    }
 
     /**
      * @brief RAII guard that temporarily installs a module LogFn on the calling thread.
@@ -399,7 +418,10 @@ namespace Log
         {
             setModuleLogFn(std::move(fn));
         }
-        ~ScopedModuleLogFn() { setModuleLogFn(std::move(m_saved)); }
+        ~ScopedModuleLogFn()
+        {
+            setModuleLogFn(std::move(m_saved));
+        }
         ScopedModuleLogFn(const ScopedModuleLogFn&) = delete;
         ScopedModuleLogFn& operator=(const ScopedModuleLogFn&) = delete;
     };
