@@ -21,6 +21,7 @@ namespace Log
 {
     std::function<void(const int, const char*, const char*, const int, const char*, const char*, va_list)>
         GLOBAL_LOG_FUNCTION;
+    int GLOBAL_LOG_LEVEL {0};
 };
 
 static void upgrade(Utils::RocksDBWrapper& keystoreDB, const std::string& columnFamily, const LogFn& logFn)
@@ -49,12 +50,12 @@ static void upgrade(Utils::RocksDBWrapper& keystoreDB, const std::string& column
                 // Get the encrypted RSA value
                 if (keystoreDB.get(key, encryptedRSAValue, columnFamily))
                 {
-                    LOG_INFO(logFn, "Upgrading '%s' key pair.", key.c_str());
+                    LOGFN_INFO(logFn, "Upgrading '%s' key pair.", key.c_str());
                 }
 
                 // Decrypt the RSA value
                 RSAHelper().rsaDecrypt(PRIVATE_KEY_FILE, encryptedRSAValue, rawValue);
-                LOG_DEBUG2(logFn, "Decryption successful for key: '%s'", key.c_str());
+                LOGFN_DEBUG2(logFn, "Decryption successful for key: '%s'", key.c_str());
 
                 // Encrypt the value with AES 256
                 EVPHelper().encryptAES256(rawValue, encryptedValue);
@@ -62,14 +63,14 @@ static void upgrade(Utils::RocksDBWrapper& keystoreDB, const std::string& column
                 // Insert the key-value pair using AES encryption
                 keystoreDB.put(key, rocksdb::Slice(encryptedValue.data(), encryptedValue.size()), columnFamily);
 
-                LOG_INFO(logFn, "Key pair '%s' upgraded.", key.c_str());
+                LOGFN_INFO(logFn, "Key pair '%s' upgraded.", key.c_str());
             }
         }
         catch (const std::exception& exception)
         {
             // If the upgrade fails, delete all keys and log the error.
             keystoreDB.deleteAll(columnFamily);
-            LOG_WARN(logFn,
+            LOGFN_WARN(logFn,
                      "Keystore upgrade failed, re-run the tool again for all keys to save them. Error: %s",
                      exception.what());
         }
