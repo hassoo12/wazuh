@@ -39,14 +39,12 @@ auto constexpr LOGGER_DEFAULT_TAG {"logger-helper"};
 #define logError(X, Y, ...)  Log::Logger::error(X, LogEndl, Y, ##__VA_ARGS__)
 constexpr auto MAXLEN {65536};
 // clang-format off
-// Macros for use with Log::LogFn instances.
-// Lazy: debug macros short-circuit when Log::GLOBAL_LOG_LEVEL > DEBUG, so expensive
-// argument expressions are never evaluated when debug logging is inactive.
-#define LOGFN_INFO(fn, fmt, ...)   do { if (Log::isLevelEnabled(Log::LOGLEVEL_INFO))   { (fn).info(  {__FILE__, __LINE__, __func__}, fmt, ##__VA_ARGS__); } } while (0)
-#define LOGFN_WARN(fn, fmt, ...)   do { if (Log::isLevelEnabled(Log::LOGLEVEL_WARNING)) { (fn).warn(  {__FILE__, __LINE__, __func__}, fmt, ##__VA_ARGS__); } } while (0)
-#define LOGFN_DEBUG1(fn, fmt, ...) do { if (Log::isLevelEnabled(Log::LOGLEVEL_DEBUG))  { (fn).debug1({__FILE__, __LINE__, __func__}, fmt, ##__VA_ARGS__); } } while (0)
-#define LOGFN_DEBUG2(fn, fmt, ...) do { if (Log::isLevelEnabled(Log::LOGLEVEL_DEBUG_VERBOSE)) { (fn).debug2({__FILE__, __LINE__, __func__}, fmt, ##__VA_ARGS__); } } while (0)
-#define LOGFN_ERROR(fn, fmt, ...)  do { if (Log::isLevelEnabled(Log::LOGLEVEL_ERROR))  { (fn).error( {__FILE__, __LINE__, __func__}, fmt, ##__VA_ARGS__); } } while (0)
+// Macros for Log::LogFn instances. Debug variants skip argument evaluation when debug is inactive.
+#define LOGFN_INFO(fn, fmt, ...)   do { if (Log::isInfoEnabled())   { (fn).info(  {__FILE__, __LINE__, __func__}, fmt, ##__VA_ARGS__); } } while (0)
+#define LOGFN_WARN(fn, fmt, ...)   do { if (Log::isWarnEnabled())   { (fn).warn(  {__FILE__, __LINE__, __func__}, fmt, ##__VA_ARGS__); } } while (0)
+#define LOGFN_DEBUG1(fn, fmt, ...) do { if (Log::isDebugEnabled())  { (fn).debug1({__FILE__, __LINE__, __func__}, fmt, ##__VA_ARGS__); } } while (0)
+#define LOGFN_DEBUG2(fn, fmt, ...) do { if (Log::isDebug2Enabled()) { (fn).debug2({__FILE__, __LINE__, __func__}, fmt, ##__VA_ARGS__); } } while (0)
+#define LOGFN_ERROR(fn, fmt, ...)  do { if (Log::isErrorEnabled())  { (fn).error( {__FILE__, __LINE__, __func__}, fmt, ##__VA_ARGS__); } } while (0)
 // clang-format on
 
 namespace Log
@@ -69,15 +67,36 @@ namespace Log
     extern std::function<void(const int, const char*, const char*, const int, const char*, const char*, va_list)>
         GLOBAL_LOG_FUNCTION;
 
-    // Minimum level that LOGFN_* macros pass through. Default: LOGLEVEL_DEBUG (0) — all levels.
-    // Set via setLogLevel() to short-circuit debug macros when debug is inactive.
-    // Defined inline so every DSO gets its own copy without a separate .cpp definition.
+    // Minimum level for LOGFN_* filtering. inline so each DSO gets its own copy.
     inline int GLOBAL_LOG_LEVEL {LOGLEVEL_DEBUG};
 #pragma GCC visibility pop
 
     inline bool isLevelEnabled(int level) noexcept
     {
         return GLOBAL_LOG_FUNCTION && level >= GLOBAL_LOG_LEVEL;
+    }
+
+    // Per-level helpers used by LOGFN_* macros. Defined inside the namespace so that
+    // LOGLEVEL_* identifiers resolve correctly whether or not defs.h is included.
+    inline bool isInfoEnabled() noexcept
+    {
+        return isLevelEnabled(LOGLEVEL_INFO);
+    }
+    inline bool isWarnEnabled() noexcept
+    {
+        return isLevelEnabled(LOGLEVEL_WARNING);
+    }
+    inline bool isDebugEnabled() noexcept
+    {
+        return isLevelEnabled(LOGLEVEL_DEBUG);
+    }
+    inline bool isDebug2Enabled() noexcept
+    {
+        return isLevelEnabled(LOGLEVEL_DEBUG_VERBOSE);
+    }
+    inline bool isErrorEnabled() noexcept
+    {
+        return isLevelEnabled(LOGLEVEL_ERROR);
     }
 
 #pragma GCC diagnostic push
@@ -98,12 +117,7 @@ namespace Log
         }
     }
 
-    /**
-     * @brief Set the minimum log level for LOGFN_* macro short-circuiting.
-     *
-     * @param level One of the LOGLEVEL_* constants. Messages below this level are discarded
-     *              at the macro expansion point — argument expressions are never evaluated.
-     */
+    /** Sets the minimum log level. LOGFN_* macros skip messages below this level. */
     static void setLogLevel(int level)
     {
         GLOBAL_LOG_LEVEL = level;
@@ -260,17 +274,8 @@ namespace Log
             }
         }
     };
-    /**
-     * @brief Pre-bound log wrapper — stores a tag and calls GLOBAL_LOG_FUNCTION with it.
-     *
-     * Each component receives a LogFn from its caller and calls compose("myname") to
-     * build its own LogFn. The tag shown in every log line is always
-     * "<process>(<current-library>)" — only the library currently executing, not the
-     * full call chain.
-     *
-     * Use the LOGFN_WARN / LOGFN_INFO / LOGFN_DEBUG1 / LOGFN_DEBUG2 / LOGFN_ERROR macros
-     * so that __FILE__ / __LINE__ / __func__ are captured at the actual call site.
-     */
+    // Pre-bound log wrapper. Holds a tag string and dispatches through GLOBAL_LOG_FUNCTION.
+    // Use via LOGFN_* macros so that source location is captured at the call site.
     struct LogFn
     {
         std::string m_tag;
@@ -292,12 +297,7 @@ namespace Log
         {
         } // NOLINT(google-explicit-constructor)
 
-        /**
-         * Returns a new LogFn for @p component within the same process.
-         * Replaces the library part of the tag — does NOT accumulate a chain.
-         *   LogFn{"proc"}.compose("rocksdb")          → "proc(rocksdb)"
-         *   LogFn{"proc(keystore)"}.compose("rocksdb") → "proc(rocksdb)"
-         */
+        // Returns a new LogFn with the library part of the tag replaced by component.
         LogFn compose(std::string_view component) const
         {
             const auto open = m_tag.find('(');
@@ -368,46 +368,20 @@ namespace Log
         }
     }; // struct LogFn
 
-    /**
-     * @brief Returns the thread-local LogFn for the current module/process context.
-     *
-     * Each module thread sets this once via setModuleLogFn() so that shared
-     * libraries can read the right base tag without being explicitly passed one.
-     */
+    // Returns the thread-local LogFn for the current module context.
     inline LogFn& currentModuleLogFn()
     {
         thread_local LogFn tl_logFn;
         return tl_logFn;
     }
 
-    /**
-     * @brief Sets the module log context for the calling thread.
-     *
-     * Call this once per module thread before creating any shared-library objects.
-     * Example: Log::setModuleLogFn(LogFn{WM_INVENTORY_SYNC_LOGTAG});
-     */
+    // Sets the module LogFn for the calling thread.
     inline void setModuleLogFn(LogFn fn)
     {
         currentModuleLogFn() = std::move(fn);
     }
 
-    /**
-     * @brief RAII guard that temporarily installs a module LogFn on the calling thread.
-     *
-     * Saves the current thread-local LogFn on construction, installs the provided one,
-     * and restores the saved value on destruction. Use before constructing objects that
-     * call makeLibLogFn() so they inherit the correct caller context rather than the
-     * default "logger-helper" fallback.
-     *
-     * The guard must not outlive the thread that created it — do not store it on the heap
-     * or pass it to another thread.
-     *
-     * Example:
-     *   {
-     *       const Log::ScopedModuleLogFn guard {LogFn {callerName}};
-     *       m_queue = std::make_unique<RocksDBQueue>(...);  // picks up callerName
-     *   }  // previous context restored here
-     */
+    // RAII guard that installs a LogFn on the calling thread and restores the previous one on destruction.
     class ScopedModuleLogFn
     {
         LogFn m_saved;
@@ -425,24 +399,13 @@ namespace Log
         ScopedModuleLogFn(const ScopedModuleLogFn&) = delete;
         ScopedModuleLogFn& operator=(const ScopedModuleLogFn&) = delete;
     };
-    /**
-     * @brief Creates a LogFn for a shared library by composing the library name
-     *        onto the current thread's module LogFn.
-     *
-     * Result: "<process>:<module>(<libName>)"  e.g. "wazuh-manager-modulesd:inventory-sync(rocksdb)"
-     *         or "<process>(<libName>)"         e.g. "wazuh-manager-analysisd(indexer-connector)"
-     *
-     * The base context must have been set with Log::setModuleLogFn() on this thread before calling
-     * this function. If it has not been set, the thread-local defaults to LogFn{"logger-helper"} and
-     * the result will be "logger-helper(<libName>)" — a valid fallback, but without module context.
-     */
+    // Returns a LogFn with the library name composed onto the calling thread's module LogFn.
     inline LogFn makeLibLogFn(std::string_view libName)
     {
         return currentModuleLogFn().compose(libName);
     }
 } // namespace Log
 
-// Backward-compatible aliases so existing callers keep working without changes.
 using LogFn = Log::LogFn;
 using Log::makeLibLogFn;
 
