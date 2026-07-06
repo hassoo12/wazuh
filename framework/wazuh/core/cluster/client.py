@@ -209,6 +209,9 @@ class AbstractClient(common.Handler):
             self.on_con_lost.set_result(True)
         self._cancel_all_tasks()
 
+        if self.server is not None and self.server.client is self:
+            self.server.client = None
+
     def _cancel_all_tasks(self):
         """Cancel all asyncio tasks and clients."""
         for task in asyncio.all_tasks():
