@@ -594,6 +594,22 @@ STATIC void * close_fp_main(void * args) {
     return NULL;
 }
 
+// Resolve the IP string of a stored peer address. Empty on unknown family.
+STATIC void get_peer_ip(struct sockaddr_storage * addr, char * ip, size_t size) {
+    *ip = '\0';
+
+    switch (addr->ss_family) {
+    case AF_INET:
+        get_ipv4_string(((struct sockaddr_in *)addr)->sin_addr, ip, size);
+        break;
+    case AF_INET6:
+        get_ipv6_string(((struct sockaddr_in6 *)addr)->sin6_addr, ip, size);
+        break;
+    default:
+        ;
+    }
+}
+
 STATIC void HandleSecureMessage(const message_t *message, w_indexed_queue_t * control_msg_queue, w_rr_queue_t * batch_queue) {
     int agentid;
     const int protocol = (message->sock == USING_UDP_NO_CLIENT_SOCKET) ? REMOTED_NET_PROTOCOL_UDP : REMOTED_NET_PROTOCOL_TCP;
@@ -692,7 +708,17 @@ STATIC void HandleSecureMessage(const message_t *message, w_indexed_queue_t * co
 
                     keys.keyentries[agentid]->rcvd = current_ts;
                 } else {
-                    mwarn("Agent key already in use: agent ID '%s' (source IP: %s)", keys.keyentries[agentid]->id, srcip);
+                    char prev_ip[IPSIZE + 1] = {0};
+                    get_peer_ip(&keys.keyentries[agentid]->peer_info, prev_ip, IPSIZE);
+
+                    // Same source IP: the agent is just reconnecting before its previous session was reaped
+                    // (self-heals via connection_overtake_time). A different IP means the key may be shared
+                    // by another host, so keep the warning.
+                    if (prev_ip[0] && strcmp(prev_ip, srcip) == 0) {
+                        mdebug2("Agent ID '%s' reconnected from '%s' before its previous session was closed.", keys.keyentries[agentid]->id, srcip);
+                    } else {
+                        mwarn("Agent key already in use: agent ID '%s' (source IP: %s)", keys.keyentries[agentid]->id, srcip);
+                    }
 
                     w_mutex_unlock(&keys.keyentries[agentid]->mutex);
                     key_unlock();
@@ -749,7 +775,17 @@ STATIC void HandleSecureMessage(const message_t *message, w_indexed_queue_t * co
 
                     keys.keyentries[agentid]->rcvd = current_ts;
                 } else {
-                    mwarn("Agent key already in use: agent ID '%s' (source IP: %s)", keys.keyentries[agentid]->id, srcip);
+                    char prev_ip[IPSIZE + 1] = {0};
+                    get_peer_ip(&keys.keyentries[agentid]->peer_info, prev_ip, IPSIZE);
+
+                    // Same source IP: the agent is just reconnecting before its previous session was reaped
+                    // (self-heals via connection_overtake_time). A different IP means the key may be shared
+                    // by another host, so keep the warning.
+                    if (prev_ip[0] && strcmp(prev_ip, srcip) == 0) {
+                        mdebug2("Agent ID '%s' reconnected from '%s' before its previous session was closed.", keys.keyentries[agentid]->id, srcip);
+                    } else {
+                        mwarn("Agent key already in use: agent ID '%s' (source IP: %s)", keys.keyentries[agentid]->id, srcip);
+                    }
 
                     w_mutex_unlock(&keys.keyentries[agentid]->mutex);
                     key_unlock();
