@@ -1306,7 +1306,15 @@ endif()
 # Create an empty source file so CMake accepts the shared library target. Only
 # write if it doesn't exist to avoid triggering rebuilds
 if(NOT EXISTS ${CMAKE_CURRENT_BINARY_DIR}/wazuhext_empty.c)
-  file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/wazuhext_empty.c "/* empty */\n")
+  file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/wazuhext_empty.c
+    "struct __processor_model {\n"
+    "  unsigned int __cpu_vendor;\n"
+    "  unsigned int __cpu_type;\n"
+    "  unsigned int __cpu_subtype;\n"
+    "  unsigned int __cpu_features[1];\n"
+    "} __cpu_model = {0, 0, 0, {0}};\n\n"
+    "void __cpu_indicator_init(void) {}\n"
+  )
 endif()
 add_library(wazuhext SHARED ${CMAKE_CURRENT_BINARY_DIR}/wazuhext_empty.c)
 

@@ -229,7 +229,11 @@ $(error No windows cross-compiler found!) #MING_BASE:=unknown-
 endif
 endif
 endif
-endif #winagent
+endif
+ifneq (,$(filter ${USE_ZIG},YES yes y Y 1))
+export CC := zig cc
+export CXX := zig c++
+endif
 
 ####################
 #### Target ########
