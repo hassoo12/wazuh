@@ -655,6 +655,7 @@ static void test_WinExecdRun_get_command_err(void **state) {
                     "}";
 
     expect_wfopen(AR_BINDIR "/block-ip", "r", NULL);
+    expect_wfopen(AR_BINDIR "/block-ip.exe", "r", NULL);
 
     expect_string(__wrap__merror, formatted_msg, "(1311): Invalid command name 'block-ip' provided.");
 

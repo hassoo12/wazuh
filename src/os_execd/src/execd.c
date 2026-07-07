@@ -267,12 +267,17 @@ void ExecdRun(char *exec_msg, int *childcount)
     }
     cmd[0] = cmd_path;
 
-    /* Verify executable exists */
+    /* Verify executable exists, falling back to the .exe variant for Windows AR binaries */
     FILE *exec_fp = wfopen(cmd[0], "r");
     if (!exec_fp) {
-        merror(EXEC_INV_NAME, name);
-        cJSON_Delete(json_root);
-        return;
+        static char cmd_path_exe[OS_FLSIZE];
+        if (snprintf(cmd_path_exe, sizeof(cmd_path_exe), "%s.exe", cmd_path) >= (int)sizeof(cmd_path_exe) ||
+            !(exec_fp = wfopen(cmd_path_exe, "r"))) {
+            merror(EXEC_INV_NAME, name);
+            cJSON_Delete(json_root);
+            return;
+        }
+        cmd[0] = cmd_path_exe;
     }
     fclose(exec_fp);
 
