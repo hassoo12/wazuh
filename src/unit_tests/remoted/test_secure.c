@@ -1084,10 +1084,13 @@ void test_HandleSecureMessage_different_sock(void** state)
     key->id = strdup("001");
     key->sock = 4;
     key->keyid = 1;
+    key->rcvd = 200;         // previous socket active -> not idle, no overtake
+    key->conflict_ts = 100;  // conflict older than the overtake window -> persistent, warn
 
     keys.keyentries[0] = key;
 
     global_counter = 0;
+    current_ts = 200;
 
     peer_info.sin_family = AF_INET;
     peer_info.sin_addr.s_addr = inet_addr("127.0.0.1");
@@ -1157,10 +1160,13 @@ void test_HandleSecureMessage_different_sock_2(void** state)
     key->id = strdup("001");
     key->sock = 4;
     key->keyid = 1;
+    key->rcvd = 200;         // previous socket active -> not idle, no overtake
+    key->conflict_ts = 100;  // conflict older than the overtake window -> persistent, warn
 
     keys.keyentries[0] = key;
 
     global_counter = 0;
+    current_ts = 200;
 
     peer_info.sin_family = AF_INET;
     peer_info.sin_addr.s_addr = inet_addr("127.0.0.1");
@@ -1208,7 +1214,7 @@ void test_HandleSecureMessage_different_sock_2(void** state)
     batch_queue_free(events_queue);
 }
 
-void test_HandleSecureMessage_reconnect_same_ip(void** state)
+void test_HandleSecureMessage_conflict_first_seen(void** state)
 {
     char buffer[OS_MAXSTR + 1] = "!12!";
     message_t message = {.buffer = buffer, .size = 4, .sock = 1};
@@ -1218,6 +1224,7 @@ void test_HandleSecureMessage_reconnect_same_ip(void** state)
     batch_queue_set_dispose(events_queue, (void (*)(void *))dispose_evt_item);
 
     logr.connection_overtake_time = 60;
+    current_ts = 100;
 
     keyentry** keyentries;
     os_calloc(1, sizeof(keyentry*), keyentries);
@@ -1229,10 +1236,8 @@ void test_HandleSecureMessage_reconnect_same_ip(void** state)
     key->id = strdup("001");
     key->sock = 4;
     key->keyid = 1;
-
-    // Previous session comes from the same IP: reconnect, not a shared key
-    key->peer_info.ss_family = AF_INET;
-    ((struct sockaddr_in *)&key->peer_info)->sin_addr.s_addr = inet_addr("127.0.0.1");
+    key->rcvd = 100;        // previous socket active -> not idle, no overtake
+    key->conflict_ts = 0;   // first time this conflict is seen
 
     keys.keyentries[0] = key;
 
@@ -1251,6 +1256,7 @@ void test_HandleSecureMessage_reconnect_same_ip(void** state)
 
     expect_function_call(__wrap_key_unlock);
 
+    // First conflict: within the overtake window -> debug, not a warning
     expect_string(__wrap__mdebug2, formatted_msg, "Agent ID '001' reconnected from '127.0.0.1' before its previous session was closed.");
 
     expect_function_call(__wrap_key_lock_read);
@@ -1278,6 +1284,9 @@ void test_HandleSecureMessage_reconnect_same_ip(void** state)
 
     HandleSecureMessage(&message, control_msg_queue, events_queue);
 
+    // Conflict episode recorded on first sight
+    assert_int_equal(key->conflict_ts, 100);
+
     os_free(key->id);
     os_free(key);
     os_free(keyentries);
@@ -1285,7 +1294,7 @@ void test_HandleSecureMessage_reconnect_same_ip(void** state)
     batch_queue_free(events_queue);
 }
 
-void test_HandleSecureMessage_reconnect_different_ip(void** state)
+void test_HandleSecureMessage_conflict_persists(void** state)
 {
     char buffer[OS_MAXSTR + 1] = "!12!";
     message_t message = {.buffer = buffer, .size = 4, .sock = 1};
@@ -1295,6 +1304,7 @@ void test_HandleSecureMessage_reconnect_different_ip(void** state)
     batch_queue_set_dispose(events_queue, (void (*)(void *))dispose_evt_item);
 
     logr.connection_overtake_time = 60;
+    current_ts = 200;
 
     keyentry** keyentries;
     os_calloc(1, sizeof(keyentry*), keyentries);
@@ -1306,10 +1316,8 @@ void test_HandleSecureMessage_reconnect_different_ip(void** state)
     key->id = strdup("001");
     key->sock = 4;
     key->keyid = 1;
-
-    // Previous session comes from a different IP: possible shared key, keep the warning
-    key->peer_info.ss_family = AF_INET;
-    ((struct sockaddr_in *)&key->peer_info)->sin_addr.s_addr = inet_addr("192.168.1.4");
+    key->rcvd = 200;         // previous socket still active -> shared key, not a reconnect
+    key->conflict_ts = 100;  // conflict older than the overtake window (200 - 100 > 60)
 
     keys.keyentries[0] = key;
 
@@ -1328,6 +1336,7 @@ void test_HandleSecureMessage_reconnect_different_ip(void** state)
 
     expect_function_call(__wrap_key_unlock);
 
+    // Conflict outlived the overtake window -> genuine key reuse, warn
     expect_string(__wrap__mwarn, formatted_msg, "Agent key already in use: agent ID '001' (source IP: 127.0.0.1)");
 
     expect_function_call(__wrap_key_lock_read);
@@ -3497,8 +3506,8 @@ int main(void)
         cmocka_unit_test(test_HandleSecureMessage_OldMessage_NoShutdownMessage),
         cmocka_unit_test(test_HandleSecureMessage_different_sock),
         cmocka_unit_test(test_HandleSecureMessage_different_sock_2),
-        cmocka_unit_test(test_HandleSecureMessage_reconnect_same_ip),
-        cmocka_unit_test(test_HandleSecureMessage_reconnect_different_ip),
+        cmocka_unit_test(test_HandleSecureMessage_conflict_first_seen),
+        cmocka_unit_test(test_HandleSecureMessage_conflict_persists),
         cmocka_unit_test(test_HandleSecureMessage_close_idle_sock),
         cmocka_unit_test(test_HandleSecureMessage_close_idle_sock_2),
         cmocka_unit_test(test_HandleSecureMessage_close_idle_sock_disabled),

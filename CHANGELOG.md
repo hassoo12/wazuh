@@ -55,7 +55,7 @@ All notable changes to this project will be documented in this file.
 - Fixed `wazuh-db` error assigning groups by avoiding the keyentries counter as index. ([#34082](https://github.com/wazuh/wazuh/issues/34082))
 - Fixed token validation race condition after revoke. ([#35043](https://github.com/wazuh/wazuh/issues/35043))
 - Handled the stop signal during vulnerability feed download. ([#35638](https://github.com/wazuh/wazuh/issues/35638))
-- Stopped logging the "Agent key already in use" warning when an agent reconnects from the same IP before its previous session is reaped. ([#37493](https://github.com/wazuh/wazuh/pull/37493))
+- Stopped logging the "Agent key already in use" warning for a same-agent reconnect, raising it only when the duplicate connection persists past the overtake window (an actual shared key). ([#37493](https://github.com/wazuh/wazuh/pull/37493))
 
 ### Agent
 

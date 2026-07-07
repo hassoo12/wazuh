@@ -594,22 +594,6 @@ STATIC void * close_fp_main(void * args) {
     return NULL;
 }
 
-// Resolve the IP string of a stored peer address. Empty on unknown family.
-STATIC void get_peer_ip(struct sockaddr_storage * addr, char * ip, size_t size) {
-    *ip = '\0';
-
-    switch (addr->ss_family) {
-    case AF_INET:
-        get_ipv4_string(((struct sockaddr_in *)addr)->sin_addr, ip, size);
-        break;
-    case AF_INET6:
-        get_ipv6_string(((struct sockaddr_in6 *)addr)->sin6_addr, ip, size);
-        break;
-    default:
-        ;
-    }
-}
-
 STATIC void HandleSecureMessage(const message_t *message, w_indexed_queue_t * control_msg_queue, w_rr_queue_t * batch_queue) {
     int agentid;
     const int protocol = (message->sock == USING_UDP_NO_CLIENT_SOCKET) ? REMOTED_NET_PROTOCOL_UDP : REMOTED_NET_PROTOCOL_TCP;
@@ -707,17 +691,20 @@ STATIC void HandleSecureMessage(const message_t *message, w_indexed_queue_t * co
                     mdebug2("Idle socket [%d] from agent ID '%s' will be closed.", sock_idle, keys.keyentries[agentid]->id);
 
                     keys.keyentries[agentid]->rcvd = current_ts;
+                    keys.keyentries[agentid]->conflict_ts = 0;
                 } else {
-                    char prev_ip[IPSIZE + 1] = {0};
-                    get_peer_ip(&keys.keyentries[agentid]->peer_info, prev_ip, IPSIZE);
+                    // A same-agent reconnect self-heals once the dead socket goes idle and is reaped; a
+                    // shared key keeps the previous socket alive, so the conflict never clears. Warn only
+                    // when it outlives the overtake window, which proves the previous session is still
+                    // active. IP-independent, unlike the source address which two hosts may share behind NAT.
+                    if (keys.keyentries[agentid]->conflict_ts == 0) {
+                        keys.keyentries[agentid]->conflict_ts = current_ts;
+                    }
 
-                    // Same source IP: the agent is just reconnecting before its previous session was reaped
-                    // (self-heals via connection_overtake_time). A different IP means the key may be shared
-                    // by another host, so keep the warning.
-                    if (prev_ip[0] && strcmp(prev_ip, srcip) == 0) {
-                        mdebug2("Agent ID '%s' reconnected from '%s' before its previous session was closed.", keys.keyentries[agentid]->id, srcip);
-                    } else {
+                    if ((logr.connection_overtake_time <= 0) || (current_ts - keys.keyentries[agentid]->conflict_ts) > logr.connection_overtake_time) {
                         mwarn("Agent key already in use: agent ID '%s' (source IP: %s)", keys.keyentries[agentid]->id, srcip);
+                    } else {
+                        mdebug2("Agent ID '%s' reconnected from '%s' before its previous session was closed.", keys.keyentries[agentid]->id, srcip);
                     }
 
                     w_mutex_unlock(&keys.keyentries[agentid]->mutex);
@@ -774,17 +761,20 @@ STATIC void HandleSecureMessage(const message_t *message, w_indexed_queue_t * co
                     mdebug2("Idle socket [%d] from agent ID '%s' will be closed.", sock_idle, keys.keyentries[agentid]->id);
 
                     keys.keyentries[agentid]->rcvd = current_ts;
+                    keys.keyentries[agentid]->conflict_ts = 0;
                 } else {
-                    char prev_ip[IPSIZE + 1] = {0};
-                    get_peer_ip(&keys.keyentries[agentid]->peer_info, prev_ip, IPSIZE);
+                    // A same-agent reconnect self-heals once the dead socket goes idle and is reaped; a
+                    // shared key keeps the previous socket alive, so the conflict never clears. Warn only
+                    // when it outlives the overtake window, which proves the previous session is still
+                    // active. IP-independent, unlike the source address which two hosts may share behind NAT.
+                    if (keys.keyentries[agentid]->conflict_ts == 0) {
+                        keys.keyentries[agentid]->conflict_ts = current_ts;
+                    }
 
-                    // Same source IP: the agent is just reconnecting before its previous session was reaped
-                    // (self-heals via connection_overtake_time). A different IP means the key may be shared
-                    // by another host, so keep the warning.
-                    if (prev_ip[0] && strcmp(prev_ip, srcip) == 0) {
-                        mdebug2("Agent ID '%s' reconnected from '%s' before its previous session was closed.", keys.keyentries[agentid]->id, srcip);
-                    } else {
+                    if ((logr.connection_overtake_time <= 0) || (current_ts - keys.keyentries[agentid]->conflict_ts) > logr.connection_overtake_time) {
                         mwarn("Agent key already in use: agent ID '%s' (source IP: %s)", keys.keyentries[agentid]->id, srcip);
+                    } else {
+                        mdebug2("Agent ID '%s' reconnected from '%s' before its previous session was closed.", keys.keyentries[agentid]->id, srcip);
                     }
 
                     w_mutex_unlock(&keys.keyentries[agentid]->mutex);
