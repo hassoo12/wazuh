@@ -102,6 +102,7 @@ All notable changes to this project will be documented in this file.
 - Honored the shutdown signal in `agent-upgrade` `StartMQ` to avoid timeout warning on agent stop. ([#36092](https://github.com/wazuh/wazuh/issues/36092))
 - Adjusted DockerListener messages as log entries to fix event categorization. ([#36126](https://github.com/wazuh/wazuh/issues/36126))
 - Dropped orphan paths before promoting on agent startup to fix FIM. ([#36134](https://github.com/wazuh/wazuh/issues/36134))
+- Fixed SCA not generating delete events for checks exceeding `sca.checks_limit`, so the indexer never reflected the configured cap. ([#37373](https://github.com/wazuh/wazuh/issues/37373))
 
 ## Prior versions
 
